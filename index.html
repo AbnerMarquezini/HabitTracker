@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14332b">
+<title>Meus Hábitos</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:#eef3f1;--card:#fff;--tx:#14221e;--mut:#5b6d67;--off:#dde6e3}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1a17;--card:#182823;--tx:#e6efec;--mut:#93a8a1;--off:#263b34}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:520px;margin:auto;padding:16px}
+header,.row{display:flex;align-items:center;gap:10px}
+h1{flex:1;font-size:1.5rem;margin:0}
+h2{flex:1;font-size:1.05rem;margin:0;overflow-wrap:anywhere}
+button,.btn{font:inherit;border:0;border-radius:10px;background:var(--off);color:var(--tx);padding:10px 14px;cursor:pointer}
+.habit{background:var(--card);border-radius:16px;padding:14px;margin-top:12px;border-left:6px solid var(--c)}
+.habit small{color:var(--mut)}
+.check{width:48px;height:48px;font-size:1.4rem;padding:0}
+.on{background:var(--c)!important;color:#fff}
+.grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,12px);grid-auto-columns:12px;gap:3px;margin-top:12px;justify-content:end;overflow:hidden}
+.grid i{border-radius:3px;background:var(--off)}
+.grid i.on{background:var(--c)}
+footer{display:flex;gap:8px;margin-top:20px}
+footer>*{flex:1;text-align:center;font-size:.9rem}
+dialog{border:0;border-radius:16px;background:var(--card);color:var(--tx);width:min(92vw,380px);padding:16px}
+dialog::backdrop{background:#0008}
+input[type=text]{width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--mut);background:transparent;color:inherit}
+input[type=color]{width:56px;height:40px;border:0;background:none}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:10px 0;text-align:center}
+.cal button{padding:8px 0}
+.cal button:disabled{opacity:.3}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Meus Hábitos</h1><button id="novo">Novo hábito</button></header>
+<div id="lista"></div>
+<footer><button id="exp">Exportar backup</button><label class="btn">Importar backup<input id="imp" type="file" accept=".json,application/json" hidden></label></footer>
+</main>
+
+<dialog id="dlg">
+<div class="row"><h2 id="dtit"></h2><button id="fechar">Fechar</button></div>
+<p><input type="text" id="nome" placeholder="Nome do hábito" maxlength="60"></p>
+<div class="row"><label>Cor <input type="color" id="cor"></label><span style="flex:1"></span><button id="salvar">Salvar</button></div>
+<div id="hist">
+<div class="row" style="margin-top:16px"><button id="ant" aria-label="Mês anterior">‹</button><h2 id="mes" style="text-align:center"></h2><button id="prox" aria-label="Próximo mês">›</button></div>
+<div class="cal" id="cal"></div>
+<button id="apagar">Apagar hábito</button>
+</div>
+</dialog>
+
+<script>
+const KEY='meushabitos.v1', $=id=>document.getElementById(id);
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const dia=n=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+n);return d};
+let data={version:1,habits:[]}, atual=null, ref=new Date(), ok=true;
+try{const s=localStorage.getItem(KEY);if(s)data=JSON.parse(s)}catch(e){ok=false;alert('Não consegui ler os dados salvos. Nada será sobrescrito.')}
+
+function salvar(){if(ok)try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){alert('Não foi possível salvar.')}render()}
+function toggle(h,k){const i=h.done.indexOf(k);i<0?h.done.push(k):h.done.splice(i,1);salvar()}
+function seq(h){const s=new Set(h.done);let n=s.has(iso(dia(0)))?0:-1,t=0;while(s.has(iso(dia(n)))){t++;n--}return t}
+function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+
+function render(){
+  const L=$('lista');L.textContent='';
+  if(!data.habits.length)L.append(el('p','','Nenhum hábito ainda. Toque em “Novo hábito” para começar.'));
+  const hoje=iso(dia(0)), inicio=-(22*7+dia(0).getDay());
+  for(const h of data.habits){
+    const s=new Set(h.done), c=el('section','habit'), r=el('div','row');
+    c.style.setProperty('--c',h.color);
+    const info=el('div'), n=seq(h);info.style.flex=1;
+    info.append(el('h2','',h.name),el('small','',`Sequência: ${n} ${n===1?'dia':'dias'}`));
+    const ed=el('button','','Editar');ed.onclick=()=>abrir(h);
+    const ck=el('button','check'+(s.has(hoje)?' on':''),'✓');
+    ck.setAttribute('aria-label','Marcar hoje');ck.setAttribute('aria-pressed',s.has(hoje));
+    ck.onclick=()=>toggle(h,hoje);
+    r.append(info,ed,ck);
+    const g=el('div','grid');
+    for(let i=inicio;i<=0;i++)g.append(el('i',s.has(iso(dia(i)))?'on':''));
+    c.append(r,g);L.append(c);
+  }
+}
+
+function abrir(h){
+  atual=h;ref=new Date();ref.setDate(1);
+  $('dtit').textContent=h?'Editar hábito':'Novo hábito';
+  $('nome').value=h?h.name:'';$('cor').value=h?h.color:'#1f9d7a';
+  $('hist').hidden=!h;if(h)cal();
+  $('dlg').showModal();
+}
+function cal(){
+  const C=$('cal');C.textContent='';C.style.setProperty('--c',atual.color);
+  $('mes').textContent=ref.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+  for(const d of 'DSTQQSS')C.append(el('span','',d));
+  const y=ref.getFullYear(),m=ref.getMonth(),hoje=iso(dia(0));
+  for(let i=0;i<new Date(y,m,1).getDay();i++)C.append(el('span'));
+  for(let d=1;d<=new Date(y,m+1,0).getDate();d++){
+    const k=iso(new Date(y,m,d)),b=el('button',atual.done.includes(k)?'on':'',d);
+    b.disabled=k>hoje;b.onclick=()=>{toggle(atual,k);cal()};C.append(b);
+  }
+}
+
+$('novo').onclick=()=>abrir(null);
+$('fechar').onclick=()=>$('dlg').close();
+$('salvar').onclick=()=>{
+  const name=$('nome').value.trim();if(!name)return $('nome').focus();
+  if(atual){atual.name=name;atual.color=$('cor').value}
+  else data.habits.push({id:Date.now().toString(36),type:'check',name,color:$('cor').value,done:[]});
+  salvar();$('dlg').close();
+};
+$('ant').onclick=()=>{ref.setMonth(ref.getMonth()-1);cal()};
+$('prox').onclick=()=>{ref.setMonth(ref.getMonth()+1);cal()};
+$('apagar').onclick=()=>{if(confirm(`Apagar “${atual.name}” e todo o histórico?`)){data.habits=data.habits.filter(h=>h!==atual);salvar();$('dlg').close()}};
+$('exp').onclick=()=>{
+  const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+  a.download=`habitos-${iso(dia(0))}.json`;a.click();
+};
+$('imp').onchange=async e=>{
+  try{
+    const n=JSON.parse(await e.target.files[0].text());
+    if(!Array.isArray(n.habits)||!n.habits.every(h=>typeof h.name==='string'&&Array.isArray(h.done)))throw 0;
+    if(confirm('Substituir os hábitos atuais pelos do backup?')){data=n;ok=true;salvar()}
+  }catch(x){alert('Arquivo de backup inválido.')}
+  e.target.value='';
+};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+render();
+navigator.storage?.persist?.();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
